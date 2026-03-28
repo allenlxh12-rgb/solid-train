@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>學生性別平衡分組器</title>
+    <!-- 引入 SheetJS 函式庫 -->
+    <script src="https://cdn.sheetjs.com"></script>
+    <style>
+        body { font-family: sans-serif; padding: 20px; line-height: 1.6; }
+        .container { max-width: 600px; margin: auto; border: 1px solid #ddd; padding: 20px; border-radius: 8px; }
+        input, button { margin: 10px 0; display: orange; width: 100%; padding: 10px; }
+        button { background: #1c3720; color: white; border: none; cursor: pointer; }
+        button:hover { background: #45a049; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>學生性別平衡分組器</h2>
+    <p>請上傳包含「班級、座號、姓名、性別」的 Excel 檔</p>
+    
+    <label>1. 選擇 Excel 檔案：</label>
+    <input type="file" id="upload" accept=".xlsx, .xls">
+    
+    <label>2. 輸入要分成幾組：</label>
+    <input type="number" id="groupCount" min="2" value="2">
+    
+    <button onclick="processGrouping()">執行分組並下載</button>
+</div>
+
+<script>
+function processGrouping() {
+    const fileInput = document.getElementById('upload');
+    const groupCount = parseInt(document.getElementById('groupCount').value);
+    
+    if (!fileInput.files[0]) {
+        alert("請先上傳檔案！");
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const data = new Uint8Array(e.target.result);
+        const workbook = XLSX.read(data, {type: 'array'});
+        const firstSheetName = workbook.SheetNames[0];
+        const worksheet = workbook.Sheets[firstSheetName];
+        
+        // 轉為 JSON (假設第一列是標題)
+        let students = XLSX.utils.sheet_to_json(worksheet);
+
+        // 1. 分開男女並打亂順序
+        let males = students.filter(s => s['性別'] === '男').sort(() => Math.random() - 0.5);
+        let females = students.filter(s => s['性別'] === '女').sort(() => Math.random() - 0.5);
+
+        // 2. 建立組別陣列
+        let groups = Array.from({ length: groupCount }, () => []);
+
+        // 3. 分配函數 (平衡填入各組)
+        let currentGroup = 0;
+        
+        // 先排男生
+        males.forEach(student => {
+            groups[currentGroup].push(student);
+            currentGroup = (currentGroup + 1) % groupCount;
+        });
+
+        // 再排女生 (接續目前的 index 或從頭開始皆可，這裡從頭開始確保每組總量平衡)
+        currentGroup = 0; 
+        females.forEach(student => {
+            groups[currentGroup].push(student);
+            currentGroup = (currentGroup + 1) % groupCount;
+        });
+
+        // 4. 整理匯出格式
+        let outputData = [];
+        groups.forEach((group, index) => {
+            group.forEach(s => {
+                outputData.push({
+                    "組別": `第 ${index + 1} 組`,
+                    "班級": s["班級"],
+                    "座號": s["座號"],
+                    "姓名": s["姓名"],
+                    "性別": s["性別"]
+                });
+            });
+        });
+
+        // 5. 產生並下載新 Excel
+        const newWS = XLSX.utils.json_to_sheet(outputData);
+        const newWB = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(newWB, newWS, "分組結果");
+        XLSX.writeFile(newWB, "分組名單.xlsx");
+    };
+    reader.readAsArrayBuffer(fileInput.files[0]);
+}
+</script>
+
+</body>
+</html>
